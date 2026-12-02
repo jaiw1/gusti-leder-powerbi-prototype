@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star-schema sales report prototype (public data) for Gusti Leder</title>
+<meta name="description" content="A browser simulation of a Power BI report: a public retail dataset reshaped to a star schema, DAX for sales, returns and contribution margin, filters by date, country, SKU and channel, and reconciliation proving totals match the raw data at every level.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --paper:#ffffff; --ink:#16151a; --ink-2:#55535c; --rule:#dcdae0; --soft:#f4f3f6; --canvas:#f7f6f9; --grid:#ecebef;
+  --sales:#7a4a2a; --sales2:#d9b99b; --ret:#b3321d; --cm:#2f6f4e; --dim:#2f5d8a;
+  --sans:"Instrument Sans",-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans)}
+main{max-width:72rem;margin:0 auto;padding:2.5rem 1rem 4rem}
+h1{font-size:1.8rem;font-weight:600;line-height:1.2;margin:0;letter-spacing:-.015em;text-wrap:balance}
+h2{font-size:1.05rem;font-weight:600;margin:0 0 .3rem}
+h3{font-size:.9rem;font-weight:600;margin:0}
+p{margin:.6rem 0 0;max-width:50rem}
+.meta{color:var(--ink-2);font-size:.9rem;margin-top:.4rem}
+.lbl{display:inline-block;margin-top:.9rem;font-family:var(--mono);font-size:.74rem;border:1.5px solid var(--ret);color:var(--ret);border-radius:3px;padding:.15rem .45rem}
+.problem{font-size:1.05rem;margin-top:1rem}
+.cap{font-size:.8rem;color:var(--ink-2)}
+a{color:var(--ink);text-underline-offset:3px}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--dim);outline-offset:2px}
+code,pre{font-family:var(--mono)}
+
+/* report frame */
+.report{margin-top:1.4rem;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;background:var(--canvas)}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--rule);background:var(--paper);overflow-x:auto}
+.tabs button{border:0;border-right:1px solid var(--rule);background:var(--paper);padding:.5rem 1rem;font-size:.86rem;white-space:nowrap;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--canvas);font-weight:600;box-shadow:inset 0 -3px 0 var(--sales)}
+.page{display:none;padding:1rem}
+.page.on{display:block}
+
+.slicers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6rem}
+.slicer{background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:.4rem .55rem}
+.slicer label{display:block;font-size:.7rem;font-weight:600;color:var(--ink-2)}
+.slicer select{width:100%;border:0;background:transparent;font-size:.84rem;padding:.1rem 0}
+.cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.6rem;margin-top:.7rem}
+.card{background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:.55rem .65rem;min-width:0}
+.card .k{font-size:.72rem;color:var(--ink-2)}
+.card .v{font-size:1.2rem;font-weight:600;font-variant-numeric:tabular-nums;margin-top:.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .m{font-family:var(--mono);font-size:.62rem;color:var(--ink-2);margin-top:.15rem}
+.recbar{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;align-items:center;margin-top:.6rem;padding:.45rem .7rem;border-radius:5px;font-size:.8rem;background:#eef6f1;border:1px solid #b6d8cd}
+.recbar.bad{background:#fdf3f1;border-color:#e8b9b0}
+.recbar b{font-variant-numeric:tabular-nums}
+.recbar .ok{font-weight:600;color:var(--cm)} .recbar.bad .ok{color:var(--ret)}
+.visuals{display:grid;grid-template-columns:1.25fr 1fr;gap:.6rem;margin-top:.7rem}
+.vis{background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:.6rem .7rem;min-width:0}
+svg{display:block;width:100%;height:auto;margin-top:.3rem}
+svg text{font-family:var(--sans);font-size:10.5px;fill:var(--ink-2)}
+svg .dk{fill:var(--ink)}
+.lg{display:flex;flex-wrap:wrap;gap:.8rem;font-size:.72rem;color:var(--ink-2);margin-top:.2rem}
+.sw{display:inline-block;width:.65rem;height:.65rem;border-radius:2px;margin-right:.3rem;vertical-align:-1px}
+.tw{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:.78rem;font-variant-numeric:tabular-nums}
+.t th,.t td{padding:.3rem .55rem .3rem 0;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+.t th{font-size:.7rem;color:var(--ink-2);font-weight:600;border-bottom:1px solid var(--ink)}
+.t th:first-child,.t td:first-child{text-align:left;white-space:normal}
+.t tr.tot td{font-weight:600;border-top:1.5px solid var(--ink)}
+.t td.okc{color:var(--cm);font-weight:600} .t td.badc{color:var(--ret);font-weight:600}
+.t .sku{font-family:var(--mono);font-size:.7rem;color:var(--ink-2)}
+
+/* model */
+.model svg text{font-size:11px}
+pre.dax{background:#1d1b22;color:#ecebf0;border-radius:6px;padding:.9rem 1rem;font-size:.76rem;line-height:1.65;overflow-x:auto;margin:.5rem 0 0}
+pre.dax .c{color:#9a98a6} pre.dax .k{color:#e6b673} pre.dax .f{color:#8fc1e8}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.box{background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:.7rem .8rem;min-width:0}
+.box p{font-size:.84rem;max-width:none}
+.recsel{display:flex;gap:.35rem;flex-wrap:wrap;margin:.4rem 0}
+.recsel button{border:1px solid var(--rule);background:var(--paper);border-radius:4px;padding:.15rem .6rem;font-size:.78rem;cursor:pointer}
+.recsel button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.bigfail{font-size:1.25rem;font-weight:600;color:var(--ret);font-variant-numeric:tabular-nums}
+.bigok{font-size:1.25rem;font-weight:600;color:var(--cm);font-variant-numeric:tabular-nums}
+
+.takeaway{margin-top:1.2rem;padding:.9rem 1.1rem;background:var(--soft);border-left:3px solid var(--ink);max-width:none}
+details.more{border-top:1px solid var(--rule);max-width:58rem}
+details.more:last-of-type{border-bottom:1px solid var(--rule)}
+details.more summary{cursor:pointer;font-weight:600;padding:.7rem 0}
+details.more>div{padding:0 0 1rem;font-size:.9rem}
+ul.plain,ol.plain{padding-left:1.2rem;margin:.4rem 0 0} ul.plain li,ol.plain li{margin-top:.35rem}
+.first{margin-top:2rem}
+footer{margin-top:2.5rem;color:var(--ink-2);font-size:.84rem}
+footer p{max-width:none}
+
+@media (max-width:60rem){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.slicers{grid-template-columns:repeat(2,minmax(0,1fr))}.visuals,.two{grid-template-columns:1fr}}
+@media (max-width:30rem){h1{font-size:1.45rem}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Star-schema sales report prototype (public data) for Gusti Leder</h1>
+<p class="meta">Jai Wadhwa · BI Analyst application · December 2026</p>
+<span class="lbl">PUBLIC DATASET · UCI Online Retail II (UK online retailer, 2009–2011, CC BY 4.0) · unit cost and fulfilment cost are stated assumptions · not Gusti Leder data</span>
+
+<p class="problem">A margin report is only useful if its totals match the source at every level: the whole business, a country, a month, a single SKU. This prototype takes about a million real order lines from a public online retailer and reshapes them into a star schema. It defines sales, returns and contribution margin as DAX measures, then proves on a reconciliation page that every total matches the raw data. It runs in the browser in place of a .pbix file.</p>
+
+<div class="report">
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-p="pSales">Sales &amp; margin</button>
+    <button role="tab" aria-selected="false" data-p="pRec">Reconciliation</button>
+    <button role="tab" aria-selected="false" data-p="pModel">Model (star schema)</button>
+    <button role="tab" aria-selected="false" data-p="pDax">DAX measures</button>
+  </div>
+
+  <!-- PAGE 1 -->
+  <section class="page on" id="pSales">
+    <div class="slicers">
+      <div class="slicer"><label for="sFrom">Date from</label><select id="sFrom"></select></div>
+      <div class="slicer"><label for="sTo">Date to</label><select id="sTo"></select></div>
+      <div class="slicer"><label for="sCty">Country</label><select id="sCty"></select></div>
+      <div class="slicer"><label for="sSku">SKU</label><select id="sSku"></select></div>
+      <div class="slicer"><label for="sCh">Channel</label><select id="sCh"></select></div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="recbar" id="recbar"></div>
+    <div class="visuals">
+      <div class="vis"><h3>Net sales and returns by month</h3>
+        <svg id="vMonth" viewBox="0 0 560 220" role="img" aria-label="Monthly net sales and returns"></svg>
+        <div class="lg"><span><i class="sw" style="background:var(--sales)"></i>Net sales</span><span><i class="sw" style="background:var(--ret)"></i>Returns</span><span><i class="sw" style="background:var(--cm);height:2px;vertical-align:3px"></i>CM % (right axis)</span></div></div>
+      <div class="vis"><h3>Contribution margin by country</h3>
+        <svg id="vCty" viewBox="0 0 420 220" role="img" aria-label="Contribution margin by country"></svg>
+        <p class="cap" style="margin-top:.3rem">Denmark is negative because of 2010 bulk clearance orders (for example 19,152 mugs at £0.10 each) priced far below the assumed unit cost. Catching sales like this is what a margin view is for.</p></div>
+    </div>
+    <div class="vis" style="margin-top:.6rem"><h3>Top SKUs</h3><div class="tw"><table class="t" id="vSku"></table></div></div>
+  </section>
+
+  <!-- PAGE 2 -->
+  <section class="page" id="pRec">
+    <div class="two">
+      <div class="box"><h3>Raw file → model, in one line</h3>
+        <div class="tw"><table class="t" id="recBridge"></table></div>
+        <p class="cap">Every raw row is either in the model or in a named exclusion bucket, so nothing disappears silently.</p></div>
+      <div class="box"><h3>The trap the checks caught</h3>
+        <p>624 SKU codes appear with more than one description in the raw file (spelling changes, typos). A product dimension built from distinct (StockCode, Description) pairs has duplicate keys, so the relationship fans out:</p>
+        <p><span class="bigfail" id="naiveNet"></span> net sales with the naive dimension<br><span class="bigok" id="trueNet"></span> after fixing it to one row per StockCode (most frequent description)</p>
+        <p class="cap">Fix in Power Query: group DimProduct by StockCode and keep the most frequent description, so the key is unique and the relationship is 1-to-many.</p></div>
+    </div>
+    <div class="box" style="margin-top:.8rem"><h3>Totals match at every level (raw net amount vs model [Net Sales])</h3>
+      <div class="recsel" id="recSel"></div>
+      <div class="tw" style="max-height:24rem;overflow-y:auto"><table class="t" id="recTable"></table></div></div>
+    <div class="two" style="margin-top:.8rem">
+      <div class="box"><h3>Ratios: divide totals, don't average rows</h3>
+        <p>The average of 43 country CM% values is <b id="avgRatio"></b>. The true total CM% is <b id="totRatio"></b>. In DAX, <code>DIVIDE([Contribution Margin], [Net Sales])</code> evaluates at every level, so the grand total is a ratio of totals, never an average of the rows above it.</p></div>
+      <div class="box"><h3>How the checks run</h3>
+        <p>The tables above were computed in Python straight from the raw rows, without the star schema, and compared with the model's measures. The bar on the report page repeats the check live: for your current date, country and channel filters, it compares the model's sum with an independent raw aggregate.</p></div>
+    </div>
+  </section>
+
+  <!-- PAGE 3 -->
+  <section class="page model" id="pModel">
+    <svg id="star" viewBox="0 0 760 400" role="img" aria-label="Star schema: FactSales at the centre with DimDate, DimProduct, DimCountry, DimChannel and DimCustomer"></svg>
+    <p class="cap">One fact table at order-line grain. Every relationship is 1-to-many, filtering one way from dimension to fact. Row counts are from the build.</p>
+  </section>
+
+  <!-- PAGE 4 -->
+  <section class="page" id="pDax">
+<pre class="dax" id="daxCode"></pre>
+  </section>
+</div>
+
+<p class="takeaway" id="takeaway"></p>
+
+<div class="first">
+<details class="more">
+  <summary>Power Query steps: raw file to star schema</summary>
+  <div><ol class="plain">
+    <li>Append the two yearly sheets (1,067,371 rows). Trim and upper-case StockCode.</li>
+    <li>Flag returns: invoice numbers starting with "C" (quantities are negative).</li>
+    <li>Move non-merchandise codes (postage, bank charges, manual adjustments, Amazon fees, gift vouchers) and zero-price lines into named exclusion buckets, kept on the reconciliation page.</li>
+    <li>DimProduct: one row per StockCode with the most frequent description. Unit cost is an assumed 60% of the SKU's median selling price.</li>
+    <li>DimDate: a continuous calendar marked as the date table. DimCountry and DimCustomer: distinct values.</li>
+    <li>DimChannel: the dataset has no channel field, so I used a proxy: <i>Account</i> (customer ID present) vs <i>Guest</i> (no customer ID).</li>
+    <li>FactSales: keys plus Quantity, UnitPrice, LineAmount and IsReturn at order-line grain.</li>
+  </ol></div>
+</details>
+<details class="more">
+  <summary>Assumptions and limits</summary>
+  <div><ul class="plain">
+    <li>The dataset is a UK online giftware retailer, not a leather-goods brand, but the shape is the same: SKUs, countries, orders, returns.</li>
+    <li>It has no cost data. Unit cost (60% of median price) and fulfilment cost (£0.30 per sales line) are assumptions, so margin levels are illustrative. The reconciliation itself is exact. One side effect: bulk orders sold far below a SKU's usual price show negative margin, as Denmark's 2010 clearance orders do.</li>
+    <li>To keep the browser version light, the report page groups SKUs outside the top 60 into "OTHER" and countries outside the top 12 into "Other countries". The reconciliation tables use every SKU and country.</li>
+    <li>Stock and marketing measures from the job post need inventory and spend tables that this dataset doesn't have. They would join as two more facts sharing DimDate and DimProduct.</li>
+  </ul></div>
+</details>
+</div>
+
+<footer>
+  <p>Public UCI Online Retail II data (Chen, 2019, CC BY 4.0) with stated cost assumptions. Not Gusti Leder data, and not from Jai's employer.</p>
+  <p>Jai Wadhwa · <a href="mailto:jai.w8a@gmail.com">jai.w8a@gmail.com</a> · <a href="https://www.linkedin.com/in/jai-wadhwa-8a0b631ba">LinkedIn</a></p>
+</footer>
+</main>
+
+<script>
+const D = /*DATA*/null;
+const gbp=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB',{maximumFractionDigits:0});
+const gbp2=v=>(v<0?'−':'')+'£'+Math.abs(v).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const gbpK=v=>Math.abs(v)>=1e6?(v<0?'−':'')+'£'+(Math.abs(v)/1e6).toFixed(2)+'M':(v<0?'−':'')+'£'+Math.round(Math.abs(v)/1e3)+'k';
+const pct=v=>isFinite(v)?(v*100).toFixed(1)+'%':'–';
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const [MO,CT,SK,CH,G,RT,CO,FU,Q]=[0,1,2,3,4,5,6,7,8];
+
+// slicers
+const mlab=m=>{const [y,mm]=m.split('-');return new Date(Date.UTC(+y,+mm-1,1)).toLocaleString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});};
+function fill(id,opts,sel){document.getElementById(id).innerHTML=opts.map(([v,l])=>`<option value="${v}"${v==sel?' selected':''}>${esc(l)}</option>`).join('');}
+fill('sFrom',D.months.map((m,i)=>[i,mlab(m)]),0);
+fill('sTo',D.months.map((m,i)=>[i,mlab(m)]),D.months.length-1);
+fill('sCty',[[-1,'All']].concat(D.ctys.map((c,i)=>[i,c])),-1);
+fill('sSku',[[-1,'All']].concat(D.skus.map((s,i)=>[i,s==='OTHER'?'OTHER · all other SKUs':s+' · '+D.skudesc[s]])),-1);
+fill('sCh',[[-1,'All']].concat(D.chans.map((c,i)=>[i,c+(c==='Account'?' (customer ID)':' (no customer ID)')])),-1);
+const S=()=>({f:+sFrom.value,t:+sTo.value,c:+sCty.value,s:+sSku.value,h:+sCh.value});
+const pass=(r,s,skip)=>r[MO]>=s.f&&r[MO]<=s.t&&(s.c<0||r[CT]===s.c)&&(skip==='sku'||s.s<0||r[SK]===s.s)&&(s.h<0||r[CH]===s.h);
+const meas=rows=>{let g=0,r=0,c=0,f=0,q=0;rows.forEach(x=>{g+=x[G];r+=x[RT];c+=x[CO];f+=x[FU];q+=x[Q];});const net=g-r,cm=net-c-f;return{g,r,net,c,f,cm,q,rr:g?r/g:NaN,cmp:net?cm/net:NaN};};
+
+function render(){
+  const s=S(); if(s.t<s.f){sTo.value=s.f;s.t=s.f;}
+  const rows=D.fact.filter(r=>pass(r,s)), M=meas(rows);
+  cards.innerHTML=[['Gross sales',gbpK(M.g),'[Gross Sales]'],['Returns',gbpK(M.r),'[Returns]'],['Return rate',pct(M.rr),'[Return Rate %]'],['Net sales',gbpK(M.net),'[Net Sales]'],['Contribution margin',gbpK(M.cm),'[Contribution Margin]'],['CM %',pct(M.cmp),'[CM %]']]
+    .map(c=>`<div class="card"><div class="k">${c[0]}</div><div class="v">${c[1]}</div><div class="m">${c[2]}</div></div>`).join('');
+  // live reconciliation vs independent raw grid (date, country, channel)
+  const rawRows=D.rawgrid.filter(r=>r[0]>=s.f&&r[0]<=s.t&&(s.c<0||r[1]===s.c)&&(s.h<0||r[2]===s.h));
+  const rawTot=rawRows.reduce((a,r)=>a+r[3],0), excl=rawRows.reduce((a,r)=>a+r[4]+r[5],0);
+  const modelAll=meas(D.fact.filter(r=>pass(r,s,'sku'))).net, diff=modelAll-(rawTot-excl), ok=Math.abs(diff)<0.5;
+  recbar.className='recbar'+(ok?'':' bad');
+  const d0=Math.abs(diff)<0.005?0:diff;
+  recbar.innerHTML=`<span class="ok">${ok?'✓ Reconciles':'✗ Mismatch'}</span><span>Raw file <b>${gbp2(rawTot)}</b></span><span>excluded non-merchandise (postage, fees, adjustments) <b>${gbp2(excl)}</b></span><span>raw − excluded <b>${gbp2(rawTot-excl)}</b></span><span>model [Net Sales] <b>${gbp2(modelAll)}</b></span><span>difference <b>${gbp2(d0)}</b></span>${s.s>=0?'<span class="cap">(SKU filter: checked against the SKU table on the Reconciliation page)</span>':''}`;
+  drawMonth(s); drawCty(s); drawSku(s);
+  takeaway.innerHTML=`<b>Takeaway:</b> for this selection, ${gbpK(M.g)} gross sales lose ${pct(M.rr)} to returns, and ${pct(M.cmp)} of net sales is left as contribution margin. The filtered total reconciles to the raw file ${ok?'to the penny':'<b>with a mismatch</b>'}. The one thing that broke totals during the build was a duplicated product key, which inflated net sales by 33% until it was fixed.`;
+}
+function drawMonth(s){
+  const W=560,H=220,pl=46,pr=40,pt=10,pb=26,iw=W-pl-pr,ih=H-pt-pb;
+  const ms=[];for(let i=s.f;i<=s.t;i++)ms.push(i);
+  const byM=ms.map(i=>meas(D.fact.filter(r=>r[MO]===i&&pass(r,s))));
+  const mx=Math.max(...byM.map(m=>m.net),1)*1.1, mn=-Math.max(...byM.map(m=>m.r),1)*1.4, Y=v=>pt+ih*(mx-v)/(mx-mn), bw=iw/ms.length;
+  const cms=byM.map(m=>m.cmp).filter(isFinite), cMax=.6, cMin=0, YC=v=>pt+ih*(cMax-v)/(cMax-cMin);
+  let o=`<line x1="${pl}" x2="${W-pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--rule)"/>`;
+  [mx*.9,mx*.45].forEach(v=>{o+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${pl-4}" y="${Y(v)+4}" text-anchor="end">${gbpK(v)}</text>`;});
+  byM.forEach((m,k)=>{const x=pl+k*bw+bw*.15,w=Math.max(1,bw*.7);
+    o+=`<rect x="${x}" y="${Y(Math.max(0,m.net))}" width="${w}" height="${Math.abs(Y(0)-Y(m.net))}" fill="var(--sales)"><title>${mlab(D.months[ms[k]])}: net ${gbp(m.net)}</title></rect>`;
+    o+=`<rect x="${x}" y="${Y(0)}" width="${w}" height="${Y(-m.r)-Y(0)}" fill="var(--ret)" fill-opacity=".85"><title>returns ${gbp(m.r)}</title></rect>`;
+    if(ms.length<=13||k%3===0)o+=`<text x="${pl+k*bw+bw/2}" y="${H-8}" text-anchor="middle">${D.months[ms[k]].slice(2).replace('-','/')}</text>`;});
+  const pts=byM.map((m,k)=>isFinite(m.cmp)?`${pl+k*bw+bw/2},${YC(Math.max(cMin,Math.min(cMax,m.cmp)))}`:null).filter(Boolean).join(' ');
+  o+=`<polyline fill="none" stroke="var(--cm)" stroke-width="2" points="${pts}"/>`;
+  [0,.3,.6].forEach(v=>{o+=`<text x="${W-pr+4}" y="${YC(v)+4}">${v*100}%</text>`;});
+  vMonth.innerHTML=o;
+}
+function drawCty(s){
+  const rows=D.ctys.map((c,i)=>({c,m:meas(D.fact.filter(r=>r[CT]===i&&pass(r,s)))})).filter(x=>x.m.net!==0).sort((a,b)=>b.m.cm-a.m.cm);
+  const W=420,left=104,right=74,rh=15,H=Math.max(60,rows.length*rh+10),iw=W-left-right,mx=Math.max(...rows.map(x=>Math.abs(x.m.cm)),1);
+  vCty.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  vCty.innerHTML=rows.map((x,i)=>{const y=4+i*rh,w=Math.abs(x.m.cm)/mx*iw;return `<text x="${left-6}" y="${y+10}" text-anchor="end" class="dk">${esc(x.c)}</text><rect x="${left}" y="${y+2}" width="${w}" height="${rh-5}" fill="${x.m.cm<0?'var(--ret)':'var(--cm)'}" rx="2"><title>${esc(x.c)}: CM ${gbp(x.m.cm)} (${pct(x.m.cmp)})</title></rect><text x="${left+w+4}" y="${y+10}">${gbpK(x.m.cm)} · ${pct(x.m.cmp)}</text>`;}).join('');
+}
+function drawSku(s){
+  const rows=D.skus.map((k,i)=>({k,i,m:meas(D.fact.filter(r=>r[SK]===i&&pass(r,s)))})).filter(x=>x.m.g||x.m.r).sort((a,b)=>b.m.net-a.m.net);
+  const top=rows.filter(x=>x.k!=='OTHER').slice(0,10), other=rows.filter(x=>!top.includes(x)), om=meas(D.fact.filter(r=>pass(r,s)&&!top.some(t=>t.i===r[SK])));
+  const tot=meas(D.fact.filter(r=>pass(r,s)));
+  const tr=(lab,m,cls='')=>`<tr class="${cls}"><td>${lab}</td><td>${gbp(m.g)}</td><td>${gbp(m.r)}</td><td>${pct(m.rr)}</td><td>${gbp(m.net)}</td><td>${gbp(m.cm)}</td><td>${pct(m.cmp)}</td></tr>`;
+  vSku.innerHTML=`<thead><tr><th>SKU</th><th>Gross sales</th><th>Returns</th><th>Return rate</th><th>Net sales</th><th>Contribution margin</th><th>CM %</th></tr></thead><tbody>`+
+    top.map(x=>tr(`<span class="sku">${x.k}</span> ${esc(D.skudesc[x.k])}`,x.m)).join('')+(other.length?tr('All other SKUs',om):'')+tr('Total (rows add up to this)',tot,'tot')+'</tbody>';
+}
+
+// reconciliation page
+function recPage(){
+  const T=D.totals;
+  recBridge.innerHTML=`<tbody><tr><td>Raw file, all rows (${T.raw_rows.toLocaleString()})</td><td>${gbp2(T.raw_amount)}</td></tr><tr><td>Less: non-merchandise codes, net (${T.n_nonmerch.toLocaleString()} rows)</td><td>${gbp2(T.nonmerch)}</td></tr><tr><td>Less: zero-price lines (${T.n_badprice.toLocaleString()} rows)</td><td>${gbp2(T.badprice)}</td></tr><tr class="tot"><td>= Model [Net Sales] (${T.model_rows.toLocaleString()} fact rows)</td><td>${gbp2(T.net)}</td></tr><tr><td>Check: raw − exclusions − model (should be £0.00)</td><td class="okc">${gbp2(T.raw_amount-T.nonmerch-T.badprice-T.net)}</td></tr></tbody>`;
+  naiveNet.textContent=gbp(D.naive.naive_net)+' (+'+((D.naive.naive_net/D.naive.true_net-1)*100).toFixed(0)+'%)';
+  trueNet.textContent=gbp(D.naive.true_net);
+  avgRatio.textContent=pct(D.ratio.avg_of_country_ratios); totRatio.textContent=pct(D.ratio.total_ratio);
+  let cur=0;
+  const draw=()=>{const L=D.recon[cur];recSel.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===cur));
+    const sumR=L.rows.reduce((a,r)=>a+r[1],0),sumM=L.rows.reduce((a,r)=>a+r[2],0),allOk=L.rows.every(r=>Math.abs(r[3])<0.005);
+    recTable.innerHTML=`<thead><tr><th>${L.level}</th><th>Raw net amount</th><th>Model [Net Sales]</th><th>Difference</th><th>Check</th></tr></thead><tbody>`+L.rows.map(r=>`<tr><td>${esc(L.level.startsWith('SKU')?r[0]+' · '+(D.skudesc[r[0]]||''):L.level==='Month'?mlab(r[0]):r[0])}</td><td>${gbp2(r[1])}</td><td>${gbp2(r[2])}</td><td>${gbp2(r[3])}</td><td class="${Math.abs(r[3])<0.005?'okc':'badc'}">${Math.abs(r[3])<0.005?'✓':'✗'}</td></tr>`).join('')+
+      (L.rows.length>1&&!L.level.startsWith('SKU')?`<tr class="tot"><td>Sum of rows</td><td>${gbp2(sumR)}</td><td>${gbp2(sumM)}</td><td>${gbp2(sumM-sumR)}</td><td class="${allOk?'okc':'badc'}">${allOk?'✓ all rows':'✗'}</td></tr>`:'')+'</tbody>';};
+  recSel.innerHTML=D.recon.map((L,i)=>`<button data-i="${i}">${L.level} (${L.rows.length})</button>`).join('');
+  recSel.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=+b.dataset.i;draw();});draw();
+}
+
+// star schema
+function star(){
+  const T=D.totals,dm=T.dims;
+  const tbl=(x,y,w,name,rows,cnt,fact)=>{const h=22+rows.length*16+8;let o=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#fff" stroke="${fact?'var(--sales)':'var(--dim)'}" stroke-width="${fact?2:1.5}"/>`+
+    `<rect x="${x}" y="${y}" width="${w}" height="22" rx="5" fill="${fact?'var(--sales)':'var(--dim)'}"/><rect x="${x}" y="${y+16}" width="${w}" height="6" fill="${fact?'var(--sales)':'var(--dim)'}"/>`+
+    `<text x="${x+8}" y="${y+15}" style="fill:#fff;font-weight:600">${name}</text><text x="${x+w-8}" y="${y+15}" text-anchor="end" style="fill:#fff;font-size:10px">${cnt}</text>`;
+    rows.forEach((r,i)=>{o+=`<text x="${x+8}" y="${y+36+i*16}" class="dk" style="font-family:var(--mono);font-size:10px">${r}</text>`;});return{o,cx:x+w/2,cy:y+h/2,x,y,w,h};};
+  const F=tbl(285,130,190,'FactSales',['DateKey →','ProductKey →','CountryKey →','ChannelKey →','CustomerKey →','InvoiceNo','Quantity','UnitPrice','LineAmount','IsReturn'],T.model_rows.toLocaleString()+' rows',true);
+  const d=[tbl(20,20,175,'DimDate',['DateKey (PK)','Date, Month, Year'],dm.dates+' days*'),
+           tbl(565,20,175,'DimProduct',['ProductKey (PK)','StockCode, Description','UnitCost (assumed)'],dm.product.toLocaleString()+' SKUs'),
+           tbl(20,280,175,'DimCountry',['CountryKey (PK)','Country'],dm.country+' countries'),
+           tbl(565,280,175,'DimChannel',['ChannelKey (PK)','Account / Guest'],'2 rows'),
+           tbl(292,345,175,'DimCustomer',['CustomerKey (PK)'],dm.customer.toLocaleString()+' + guest')];
+  let o='';d.forEach(t=>{o+=`<line x1="${t.cx}" y1="${t.cy}" x2="${F.cx}" y2="${F.cy}" stroke="var(--ink-2)" stroke-width="1.3"/>`;
+    const mx=(t.cx*0.62+F.cx*0.38),my=(t.cy*0.62+F.cy*0.38);o+=`<text x="${mx}" y="${my-4}" text-anchor="middle" style="font-size:10px">1 → *</text>`;});
+  star_svg=o+d.map(t=>t.o).join('')+F.o+`<text x="20" y="395" style="font-size:9.5px">*days with orders; a real DimDate is a continuous calendar</text>`;
+  document.getElementById('star').innerHTML=star_svg;
+}
+let star_svg='';
+const DAX=`<span class="c">-- Base measures (FactSales at order-line grain; returns have negative quantity)</span>
+<span class="k">Gross Sales</span> = <span class="f">CALCULATE</span>( <span class="f">SUM</span>( FactSales[LineAmount] ), FactSales[IsReturn] = <span class="f">FALSE</span>() )
+<span class="k">Returns</span> = - <span class="f">CALCULATE</span>( <span class="f">SUM</span>( FactSales[LineAmount] ), FactSales[IsReturn] = <span class="f">TRUE</span>() )
+<span class="k">Net Sales</span> = [Gross Sales] - [Returns]
+<span class="k">Return Rate %</span> = <span class="f">DIVIDE</span>( [Returns], [Gross Sales] )
+
+<span class="c">-- Costs: row-by-row, so totals stay additive at every level</span>
+<span class="k">COGS</span> = <span class="f">SUMX</span>( FactSales, FactSales[Quantity] * <span class="f">RELATED</span>( DimProduct[UnitCost] ) )   <span class="c">-- returned units credit COGS back</span>
+<span class="k">Fulfilment Cost</span> = <span class="f">CALCULATE</span>( <span class="f">COUNTROWS</span>( FactSales ), FactSales[IsReturn] = <span class="f">FALSE</span>() ) * 0.30
+
+<span class="k">Contribution Margin</span> = [Net Sales] - [COGS] - [Fulfilment Cost]
+<span class="k">CM %</span> = <span class="f">DIVIDE</span>( [Contribution Margin], [Net Sales] )          <span class="c">-- ratio of totals, never an average of rows</span>
+
+<span class="c">-- Reconciliation page</span>
+<span class="k">Raw Net Amount</span> = <span class="f">SUMX</span>( RawLines, RawLines[Quantity] * RawLines[Price] )     <span class="c">-- staging table, no relationships to dims</span>
+<span class="k">Excluded Amount</span> = <span class="f">CALCULATE</span>( [Raw Net Amount], RawLines[Bucket] <span class="f">IN</span> { "non-merch", "zero-price" } )
+<span class="k">Recon Difference</span> = [Net Sales] - ( [Raw Net Amount] - [Excluded Amount] )
+<span class="k">Recon Check</span> = <span class="f">IF</span>( <span class="f">ABS</span>( [Recon Difference] ) < 0.005, "✓", "✗" )
+
+<span class="c">-- Time intelligence (DimDate marked as date table)</span>
+<span class="k">Net Sales PY</span> = <span class="f">CALCULATE</span>( [Net Sales], <span class="f">SAMEPERIODLASTYEAR</span>( DimDate[Date] ) )
+<span class="k">Net Sales YoY %</span> = <span class="f">DIVIDE</span>( [Net Sales] - [Net Sales PY], [Net Sales PY] )`;
+
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id===b.dataset.p));});
+['sFrom','sTo','sCty','sSku','sCh'].forEach(id=>document.getElementById(id).onchange=render);
+document.getElementById('daxCode').innerHTML=DAX;
+recPage(); star(); render();
+</script>
+</body>
+</html>
